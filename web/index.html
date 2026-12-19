@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Power Meter — NexBlue Real-Time Telemetry &amp; Patterns</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+          </svg>
+        </div>
+        <div>
+          <h1>Power Meter</h1>
+          <div class="subline" id="device-meta">Connecting to NexBlue...</div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="live-pill" id="live-pill">
+          <span class="dot" id="live-dot"></span>
+          <span id="live-label">Connecting</span>
+        </div>
+
+        <div class="segmented" role="group" aria-label="Time range">
+          <button class="seg-btn" data-range="1h">1H</button>
+          <button class="seg-btn" data-range="6h">6H</button>
+          <button class="seg-btn active" data-range="24h">24H</button>
+          <button class="seg-btn" data-range="7d">7D</button>
+        </div>
+
+        <button class="action-btn" id="btn-poll" title="Fetch latest data from NexBlue Cloud now">
+          Refresh
+        </button>
+        <button class="action-btn secondary" id="btn-backfill" title="Pull last 7 days of 1-minute samples into local SQLite">
+          Backfill 7D
+        </button>
+      </div>
+    </header>
+
+    <div class="banner hidden" id="status-banner"></div>
+
+    <!-- Hero KPI Row -->
+    <section class="kpi-grid">
+      <article class="card kpi-card hero-power">
+        <div class="card-head">
+          <span class="label">Live Household Power</span>
+          <span class="badge" id="delta-badge">—</span>
+        </div>
+        <div class="hero-value">
+          <span id="kpi-total-kw">—</span>
+          <span class="unit">kW</span>
+        </div>
+        <div class="split-row">
+          <div>
+            <span class="muted">House</span>
+            <strong id="kpi-house-kw">—</strong>
+          </div>
+          <div>
+            <span class="muted">EV Charger</span>
+            <strong class="text-emerald" id="kpi-ev-kw">—</strong>
+          </div>
+          <div>
+            <span class="muted">Sample</span>
+            <strong id="kpi-sample-time">—</strong>
+          </div>
+        </div>
+      </article>
+
+      <article class="card kpi-card">
+        <div class="card-head">
+          <span class="label">3-Phase Load &amp; Fuse</span>
+          <span class="muted" id="fuse-label">16 A main</span>
+        </div>
+        <div class="phase-bars">
+          <div class="phase-row">
+            <span class="phase-tag p1">L1</span>
+            <div class="bar-track"><div class="bar-fill p1" id="bar-l1"></div></div>
+            <span class="phase-val" id="val-l1">—</span>
+            <span class="phase-volt" id="volt-l1">—</span>
+          </div>
+          <div class="phase-row">
+            <span class="phase-tag p2">L2</span>
+            <div class="bar-track"><div class="bar-fill p2" id="bar-l2"></div></div>
+            <span class="phase-val" id="val-l2">—</span>
+            <span class="phase-volt" id="volt-l2">—</span>
+          </div>
+          <div class="phase-row">
+            <span class="phase-tag p3">L3</span>
+            <div class="bar-track"><div class="bar-fill p3" id="bar-l3"></div></div>
+            <span class="phase-val" id="val-l3">—</span>
+            <span class="phase-volt" id="volt-l3">—</span>
+          </div>
+        </div>
+      </article>
+
+      <article class="card kpi-card">
+        <div class="card-head">
+          <span class="label" id="charger-name">EV Charger</span>
+          <span class="badge" id="charger-state-badge">—</span>
+        </div>
+        <div class="hero-value compact">
+          <span id="kpi-charger-kw">—</span>
+          <span class="unit">kW</span>
+        </div>
+        <div class="split-row">
+          <div>
+            <span class="muted">Session</span>
+            <strong id="kpi-session-kwh">—</strong>
+          </div>
+          <div>
+            <span class="muted">Lifetime</span>
+            <strong id="kpi-lifetime-kwh">—</strong>
+          </div>
+          <div>
+            <span class="muted">Limit</span>
+            <strong id="kpi-charger-limit">—</strong>
+          </div>
+        </div>
+      </article>
+
+      <article class="card kpi-card">
+        <div class="card-head">
+          <span class="label">Window Summary</span>
+          <span class="muted" id="window-span">—</span>
+        </div>
+        <div class="hero-value compact">
+          <span id="kpi-window-kwh">—</span>
+          <span class="unit">kWh</span>
+        </div>
+        <div class="split-row">
+          <div>
+            <span class="muted">Baseload</span>
+            <strong id="kpi-baseload-kw">—</strong>
+          </div>
+          <div>
+            <span class="muted">Average</span>
+            <strong id="kpi-avg-kw">—</strong>
+          </div>
+          <div>
+            <span class="muted">Peak</span>
+            <strong class="text-rose" id="kpi-peak-kw">—</strong>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- Main Interactive Time-Series Chart -->
+    <section class="card chart-card">
+      <div class="card-head wrap">
+        <div>
+          <h2 id="main-chart-title">Power Consumption Timeline</h2>
+          <p class="muted small" id="main-chart-sub">1-minute Zen smart meter telemetry + Edge 2 charger overlay</p>
+        </div>
+        <div class="chart-toolbar">
+          <div class="segmented small" role="group" aria-label="Chart mode">
+            <button class="seg-btn active" data-mode="power">Power (kW)</button>
+            <button class="seg-btn" data-mode="phases">3-Phase Current (A)</button>
+          </div>
+          <div class="legend" id="main-legend"></div>
+        </div>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="main-chart"></canvas>
+        <div class="tooltip hidden" id="main-tooltip"></div>
+      </div>
+    </section>
+
+    <!-- Smart Pattern Analysis Section -->
+    <section class="analysis-grid">
+      <!-- Automated Insights -->
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h2>Smart Pattern Insights</h2>
+            <p class="muted small">Automated observations computed from your local SQLite history</p>
+          </div>
+          <span class="muted small" id="storage-badge">—</span>
+        </div>
+        <div class="insights-list" id="insights-list"></div>
+      </article>
+
+      <!-- 24-Hour Load Signature -->
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h2>24-Hour Load Signature</h2>
+            <p class="muted small" id="hourly-sub">Average &amp; peak kW by hour of day</p>
+          </div>
+          <div class="legend">
+            <span class="leg-item"><i class="sw cyan"></i>Avg</span>
+            <span class="leg-item"><i class="sw rose"></i>Peak</span>
+          </div>
+        </div>
+        <div class="chart-wrap compact-chart">
+          <canvas id="hourly-chart"></canvas>
+          <div class="tooltip hidden" id="hourly-tooltip"></div>
+        </div>
+      </article>
+    </section>
+
+    <section class="analysis-grid">
+      <!-- Phase Balance & Fuse Stress -->
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h2>3-Phase Balance &amp; Fuse Headroom</h2>
+            <p class="muted small">Distribution across L1, L2, and L3 vs main fuse rating</p>
+          </div>
+          <span class="badge" id="imbalance-badge">—</span>
+        </div>
+        <div class="share-bar" id="phase-share-bar">
+          <div class="share-seg p1" id="share-l1"></div>
+          <div class="share-seg p2" id="share-l2"></div>
+          <div class="share-seg p3" id="share-l3"></div>
+        </div>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Phase</th>
+              <th>Share</th>
+              <th>Avg</th>
+              <th>P95</th>
+              <th>Peak</th>
+              <th>Headroom</th>
+            </tr>
+          </thead>
+          <tbody id="phase-table-body"></tbody>
+        </table>
+      </article>
+
+      <!-- Recurring Load Signatures (Appliance Pattern Detection) -->
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h2>Detected Load Signatures</h2>
+            <p class="muted small">Recurring power step-changes &amp; cycling appliances (≥ 0.35 kW)</p>
+          </div>
+          <span class="muted small" id="events-count">—</span>
+        </div>
+        <div id="signatures-container" class="signatures-list"></div>
+      </article>
+    </section>
+
+    <!-- Recent Step Events Log -->
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>Recent Power Transitions</h2>
+          <p class="muted small">Individual ON / OFF step changes detected in the selected window</p>
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Local Time</th>
+              <th>Event</th>
+              <th>Phase</th>
+              <th>Δ Power</th>
+              <th>Transition</th>
+              <th>Δ Current (L1 / L2 / L3)</th>
+            </tr>
+          </thead>
+          <tbody id="events-table-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span id="footer-status">Local SQLite telemetry store</span>
+      <span>NexBlue Cloud OpenAPI · Auto-refreshes via Server-Sent Events</span>
+    </footer>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

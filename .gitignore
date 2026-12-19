@@ -1,0 +1,37 @@
+# Credentials & local config
+.env
+.env.*
+!.env.example
+
+# Local telemetry databases & API dumps (may contain serial numbers, address, PIN)
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*dump*.json
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Logs
+*.log
+
+# macOS & Editors
+.DS_Store
+._*
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
